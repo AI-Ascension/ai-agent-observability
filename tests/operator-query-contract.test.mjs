@@ -14,7 +14,6 @@ import {
   buildLaminarSql,
   gameplayScopePredicate,
   main,
-  parseArgs,
   parseDotenv,
   projectLaminarRow,
   projectMlflowTrace,
@@ -483,129 +482,52 @@ test('the operator path is loopback-only, approved, and secret-free in evidence'
   }
 });
 
-test('the MLflow experiment defaults to MLFLOW_EXPERIMENT_ID unless overridden', async () => {
+test('MLflow experiment selection uses the deployment default or the CLI override', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'operator-experiment-'));
-  try {
-    const envFile = join(dir, 'deploy.env');
-    const keyFile = join(dir, 'laminar-query-key');
-    writeFileSync(envFile, [
-      'BIND_ADDRESS=127.0.0.1',
-      'LAMINAR_HTTP_PORT=18000',
-      'MLFLOW_PORT=15000',
-      'MLFLOW_EXPERIMENT_ID=7',
-    ].join('\n'), { mode: 0o600 });
-    writeFileSync(keyFile, `${OPERATOR_TOKEN}\n`, { mode: 0o600 });
-    const mlflowBodies = [];
-    const laminarObserved = [];
-    const laminarTransport = simulateLaminar({ rows: [allowedRow()], observed: laminarObserved });
-    const transport = async (url, init) => {
-      if (String(url).includes('/v1/sql/query')) return laminarTransport(url, init);
-      mlflowBodies.push(JSON.parse(init.body));
-      return response(200, { traces: [] });
-    };
-    const approved = { OBSERVABILITY_OPERATOR_QUERY_APPROVED: 'true' };
-    const defaultEvidence = await main(['--env-file', envFile, '--key-file', keyFile], approved, transport);
-    assert.equal(mlflowBodies[0].locations[0].mlflow_experiment.experiment_id, '7');
-    assert.equal(defaultEvidence.mlflow_experiment_id, '7');
-    const overrideEvidence = await main(
-      ['--env-file', envFile, '--key-file', keyFile, '--experiment-id', '3'],
-      approved,
-      transport,
-    );
-    assert.equal(mlflowBodies[1].locations[0].mlflow_experiment.experiment_id, '3');
-    assert.equal(overrideEvidence.mlflow_experiment_id, '3');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const envFile = join(dir, 'deploy.env');
+  const keyFile = join(dir, 'laminar-query-key');
+  const baseArgs = ['--env-file', envFile, '--key-file', keyFile];
+  const approved = { OBSERVABILITY_OPERATOR_QUERY_APPROVED: 'true' };
+  const deployment = 'BIND_ADDRESS=127.0.0.1\nLAMINAR_HTTP_PORT=18000\nMLFLOW_PORT=15000\n';
+  writeFileSync(keyFile, `${OPERATOR_TOKEN}\n`, { mode: 0o600 });
 
-test('a deployment without MLFLOW_EXPERIMENT_ID fails closed unless overridden', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'operator-no-experiment-'));
-  try {
-    const envFile = join(dir, 'deploy.env');
-    const keyFile = join(dir, 'laminar-query-key');
-    writeFileSync(envFile, [
-      'BIND_ADDRESS=127.0.0.1',
-      'LAMINAR_HTTP_PORT=18000',
-      'MLFLOW_PORT=15000',
-    ].join('\n'), { mode: 0o600 });
-    writeFileSync(keyFile, `${OPERATOR_TOKEN}\n`, { mode: 0o600 });
-    await assert.rejects(
-      main(
-        ['--env-file', envFile, '--key-file', keyFile],
-        { OBSERVABILITY_OPERATOR_QUERY_APPROVED: 'true' },
-        async () => response(200, { data: [] }),
-      ),
-      /dotenv_missing:MLFLOW_EXPERIMENT_ID/,
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  const requests = [];
+  const transport = async ({ pathname }, { body }) => {
+    requests.push({ pathname, body });
+    return response(200, pathname === '/v1/sql/query' ? { data: [] } : { traces: [] });
+  };
+  const run = (configuredId, ...flags) => {
+    const setting = configuredId === undefined ? '' : `MLFLOW_EXPERIMENT_ID=${configuredId}\n`;
+    writeFileSync(envFile, deployment + setting, { mode: 0o600 });
+    return main([...baseArgs, ...flags], approved, transport);
+  };
 
-test('a non-numeric or oversized MLFLOW_EXPERIMENT_ID fails closed and never reaches a request', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'operator-bad-experiment-'));
-  try {
-    const envFile = join(dir, 'deploy.env');
-    const keyFile = join(dir, 'laminar-query-key');
-    writeFileSync(keyFile, `${OPERATOR_TOKEN}\n`, { mode: 0o600 });
-    const calls = [];
-    const transport = async (url) => { calls.push(String(url)); return response(200, { data: [], traces: [] }); };
-    for (const bad of ['PRIVATE_PROMPT_SENTINEL', '1'.repeat(4096), '-1', '1.5', '0x10']) {
-      writeFileSync(envFile, [
-        'BIND_ADDRESS=127.0.0.1',
-        'LAMINAR_HTTP_PORT=18000',
-        'MLFLOW_PORT=15000',
-        `MLFLOW_EXPERIMENT_ID=${bad}`,
-      ].join('\n'), { mode: 0o600 });
-      await assert.rejects(
-        main(['--env-file', envFile, '--key-file', keyFile], { OBSERVABILITY_OPERATOR_QUERY_APPROVED: 'true' }, transport),
-        /mlflow_experiment_id_invalid/,
-      );
+  await t.test('sends the selected experiment and reports the same ID in evidence', async () => {
+    for (const [configuredId, flags, expectedId] of [
+      ['7', [], '7'],
+      ['7', ['--experiment-id', '3'], '3'],
+      [undefined, ['--experiment-id', '3'], '3'],
+    ]) {
+      requests.length = 0;
+      const evidence = await run(configuredId, ...flags);
+      const sentIds = requests
+        .filter(({ pathname }) => pathname === '/api/3.0/mlflow/traces/search')
+        .map(({ body }) => JSON.parse(body).locations[0].mlflow_experiment.experiment_id);
+      assert.deepEqual(sentIds, [expectedId]);
+      assert.equal(evidence.mlflow_experiment_id, expectedId);
     }
-    assert.deepEqual(calls, []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  });
 
-test('an invalid CLI --experiment-id fails with the documented code', () => {
-  const base = ['--env-file', '/x', '--key-file', '/y'];
-  assert.equal(parseArgs([...base, '--experiment-id', '7']).experimentId, '7');
-  for (const bad of ['abc', '-1', '1.5', '0x10', '1'.repeat(20)]) {
-    assert.throws(
-      () => parseArgs([...base, '--experiment-id', bad]),
-      /mlflow_experiment_id_invalid/,
-    );
-  }
-  assert.throws(() => parseArgs([...base, '--experiment-id']), /operator_query_usage/);
-  assert.throws(() => parseArgs(['--experiment-id']), /operator_query_usage/);
-});
-
-test('an invalid CLI experiment id fails before any transport call', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'operator-cli-bad-experiment-'));
-  try {
-    const envFile = join(dir, 'deploy.env');
-    const keyFile = join(dir, 'laminar-query-key');
-    writeFileSync(envFile, [
-      'BIND_ADDRESS=127.0.0.1',
-      'LAMINAR_HTTP_PORT=18000',
-      'MLFLOW_PORT=15000',
-      'MLFLOW_EXPERIMENT_ID=0',
-    ].join('\n'), { mode: 0o600 });
-    writeFileSync(keyFile, `${OPERATOR_TOKEN}\n`, { mode: 0o600 });
-    const calls = [];
-    const transport = async (url) => { calls.push(String(url)); return response(200, { data: [], traces: [] }); };
-    await assert.rejects(
-      main(
-        ['--env-file', envFile, '--key-file', keyFile, '--experiment-id', 'abc'],
-        { OBSERVABILITY_OPERATOR_QUERY_APPROVED: 'true' },
-        transport,
-      ),
-      /mlflow_experiment_id_invalid/,
-    );
-    assert.deepEqual(calls, []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  await t.test('rejects missing or invalid experiment inputs before making requests', async () => {
+    requests.length = 0;
+    await assert.rejects(run(undefined), /dotenv_missing:MLFLOW_EXPERIMENT_ID/);
+    await assert.rejects(run('7', '--experiment-id'), /operator_query_usage/);
+    await assert.rejects(main(['--experiment-id'], approved, transport), /operator_query_usage/);
+    for (const value of ['PRIVATE_PROMPT_SENTINEL', '-1', '1.5', '0x10', '1'.repeat(20), '1'.repeat(4096)]) {
+      await assert.rejects(run(value), /mlflow_experiment_id_invalid/);
+      await assert.rejects(run('7', '--experiment-id', value), /mlflow_experiment_id_invalid/);
+    }
+    assert.deepEqual(requests, []);
+  });
 });
