@@ -1,0 +1,59 @@
+{
+ "outputs": {
+  "banner.png": {
+   "bytes": 56645,
+   "chips": [
+    {
+     "box": [
+      520,
+      241.7,
+      120.8,
+      38
+     ],
+     "kind": "key",
+     "source": "cli",
+     "text": "Compose"
+    },
+    {
+     "box": [
+      652.8,
+      241.7,
+      80.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Tests"
+    }
+   ],
+   "fingerprint": "c84d8f7b9a5c60315a34811b5b9cc89bab40fc86fcf3be0a99b071cdeda18e9b",
+   "icon_source": "cli",
+   "px": [
+    1280,
+    360
+   ],
+   "repository_id": 1357224960,
+   "scale": 1,
+   "sha256": "c9694b0ccaee6f17f61bb86274827f654d010013cb4596d8a79defee961e8fec",
+   "staged_description": {
+    "live_description_sha256": "2655d84bd12247b0f3f6d1e7072e8929cee1b9a52cbcd931c12d6bcaf77307dd",
+    "sha256": "beb3b3900de9b3a951408e8e5cb4674c8cf22d08162fd19df34b28107533303e",
+    "text": "Monitor AI agents and track experiments with OpenTelemetry, MLflow, and Laminar."
+   }
+  },
+  "card.svg": {
+   "bytes": 29143,
+   "fingerprint": "c84d8f7b9a5c60315a34811b5b9cc89bab40fc86fcf3be0a99b071cdeda18e9b",
+   "repository_id": 1357224960,
+   "sha256": "52ae3ee6547187b4a431c14e1ef176e1311e708bef0177c4c3e4d31e0d341144",
+   "staged_description": {
+    "live_description_sha256": "2655d84bd12247b0f3f6d1e7072e8929cee1b9a52cbcd931c12d6bcaf77307dd",
+    "sha256": "beb3b3900de9b3a951408e8e5cb4674c8cf22d08162fd19df34b28107533303e",
+    "text": "Monitor AI agents and track experiments with OpenTelemetry, MLflow, and Laminar."
+   }
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}
