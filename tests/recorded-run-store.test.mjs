@@ -33,13 +33,6 @@ test('SQLite persists one logical run, immutable revisions, and unknown usage ac
   } finally { store?.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('failed projection rolls back the entire import transaction', () => {
-  const store = new ImportStore(':memory:');
-  assert.throws(() => store.stage(snapshot(), () => { throw new Error('failed'); }));
-  assert.equal(store.db.prepare('SELECT count(*) AS n FROM runs').get().n, 0);
-  store.close();
-});
-
 test('conflicting immutable producer, source identity and final evidence are rejected atomically', () => {
   const first = { ...snapshot(), producer: { name: 'producer', source_format: 'synthetic' },
     identities: { session: { namespace: 'session', value: 'one' } },
@@ -107,16 +100,22 @@ test('mock OTLP acknowledgement and partial success have distinct durable outcom
   } finally { store.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
-test('empty projection rolls back; missing and empty outboxes cannot acknowledge delivery', async () => {
+test('invalid projections roll back; missing and empty outboxes cannot acknowledge delivery', async () => {
   const store = new ImportStore(':memory:');
   let requests = 0;
   const server = createServer((req, res) => { requests++; res.end('{}'); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const endpoint = `http://127.0.0.1:${server.address().port}/v1/traces`;
   try {
-    assert.throws(() => store.stage(snapshot(), () => []), /empty_delivery_projection/);
-    for (const table of ['runs', 'revisions', 'outbox'])
-      assert.equal(store.db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
+    for (const [project, error] of [
+      [() => { throw new Error('projection_failed'); }, /projection_failed/],
+      [() => [], /empty_delivery_projection/],
+      [() => [...bodies(), { resourceSpans: 1n }], /BigInt/],
+    ]) {
+      assert.throws(() => store.stage(snapshot(), project), error);
+      for (const table of ['runs', 'revisions', 'outbox'])
+        assert.equal(store.db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
+    }
     const first = store.stage(snapshot(), bodies);
     await assert.rejects(deliver(store, first.runId, 'b'.repeat(64), endpoint), /delivery_not_found/);
     await assert.rejects(deliver(store, 'c'.repeat(64), first.semanticDigest, endpoint), /delivery_not_found/);
