@@ -1,0 +1,2 @@
+chips:
+  attrs: ["Self-hosted", "MLflow + Laminar", "Docker Compose"]

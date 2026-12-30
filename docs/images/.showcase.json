@@ -1,0 +1,80 @@
+{
+ "config_sha256": "49c38d02734507c6293afc1c3f4fec704969d03c9bd1df4b1661dd924e1b857a",
+ "fingerprint": "334499c33d09ff6dc0d2b102971366e4b728029d78d81a60eb17dbad2818e2c6",
+ "inputs": {
+  "description": "Deploy self-hosted AI-agent observability and experiment tracking with OpenTelemetry, MLflow, and Laminar.",
+  "icon_sha256": null,
+  "language": "Shell",
+  "license": "MIT",
+  "override_sha256": "708382383a7c1467cad35a2b23636675d5b481700bdbb32efdde853f8e2e0d6b",
+  "owner": "AI-Ascension",
+  "repo": "ai-agent-observability",
+  "topics": [
+   "ai-agents",
+   "ai-ascension",
+   "docker-compose",
+   "experiment-tracking",
+   "laminar",
+   "llm-observability",
+   "mlflow",
+   "observability",
+   "opentelemetry",
+   "podman",
+   "self-hosted"
+  ],
+  "type": "infrastructure",
+  "visibility": "public"
+ },
+ "outputs": {
+  "banner.png": {
+   "bytes": 72401,
+   "chips": [
+    {
+     "box": [
+      520,
+      240.4,
+      139.3,
+      38
+     ],
+     "kind": "attr",
+     "source": "override",
+     "text": "Self-hosted"
+    },
+    {
+     "box": [
+      671.3,
+      240.4,
+      190.7,
+      38
+     ],
+     "kind": "attr",
+     "source": "override",
+     "text": "MLflow + Laminar"
+    },
+    {
+     "box": [
+      874.0,
+      240.4,
+      189.2,
+      38
+     ],
+     "kind": "attr",
+     "source": "override",
+     "text": "Docker Compose"
+    }
+   ],
+   "fingerprint": "334499c33d09ff6dc0d2b102971366e4b728029d78d81a60eb17dbad2818e2c6",
+   "icon_source": "family-wordmark",
+   "px": [
+    2560,
+    720
+   ],
+   "repository_id": 1357224960,
+   "scale": 2,
+   "sha256": "1c81ee7a71690109c4fb562de8508a06b16d2a7ee72d08d55a07bbb04a9bcb9e"
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}
